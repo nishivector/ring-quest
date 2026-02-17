@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Ring Quest</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Fredoka+One&display=swap');
+        
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            touch-action: none;
+            -webkit-touch-callout: none;
+            -webkit-user-select: none;
+            user-select: none;
+        }
+        
+        body {
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-family: 'Fredoka One', cursive;
+            overflow: hidden;
+        }
+        
+        #game-container {
+            position: relative;
+            width: 100%;
+            max-width: 480px;
+            height: 100vh;
+            max-height: 800px;
+        }
+        
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+        }
+        
+        #ui {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: space-between;
+            pointer-events: none;
+        }
+        
+        .score-display {
+            color: #ffd700;
+            font-size: 28px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+        }
+        
+        .combo-display {
+            color: #ff6b6b;
+            font-size: 22px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+        
+        .combo-display.active {
+            opacity: 1;
+            animation: pulse 0.3s ease-out;
+        }
+        
+        @keyframes pulse {
+            0% { transform: scale(1.3); }
+            100% { transform: scale(1); }
+        }
+        
+        #start-screen, #game-over-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: rgba(0,0,0,0.85);
+            border-radius: 20px;
+            z-index: 10;
+        }
+        
+        .title {
+            font-size: 52px;
+            color: #ffd700;
+            text-shadow: 4px 4px 0 #e63946, 6px 6px 10px rgba(0,0,0,0.5);
+            margin-bottom: 20px;
+        }
+        
+        .subtitle {
+            color: #a8dadc;
+            font-size: 18px;
+            margin-bottom: 40px;
+            text-align: center;
+            padding: 0 20px;
+        }
+        
+        .btn {
+            background: linear-gradient(180deg, #ffd700 0%, #ffaa00 100%);
+            border: none;
+            padding: 18px 50px;
+            font-size: 24px;
+            font-family: 'Fredoka One', cursive;
+            color: #1a1a2e;
+            border-radius: 50px;
+            cursor: pointer;
+            box-shadow: 0 6px 0 #cc8800, 0 10px 20px rgba(0,0,0,0.3);
+            transition: transform 0.1s, box-shadow 0.1s;
+        }
+        
+        .btn:active {
+            transform: translateY(4px);
+            box-shadow: 0 2px 0 #cc8800, 0 5px 10px rgba(0,0,0,0.3);
+        }
+        
+        .final-score {
+            font-size: 72px;
+            color: #ffd700;
+            text-shadow: 3px 3px 0 #e63946;
+        }
+        
+        .high-score {
+            color: #4ecdc4;
+            font-size: 24px;
+            margin: 20px 0;
+        }
+        
+        .instructions {
+            color: #a8dadc;
+            font-size: 16px;
+            margin-top: 30px;
+            text-align: center;
+            line-height: 1.6;
+        }
+        
+        #power-bar {
+            position: absolute;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 200px;
+            height: 20px;
+            background: rgba(0,0,0,0.5);
+            border-radius: 10px;
+            overflow: hidden;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+        
+        #power-bar.visible {
+            opacity: 1;
+        }
+        
+        #power-fill {
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, #4ecdc4, #ffd700, #ff6b6b);
+            border-radius: 10px;
+            transition: width 0.05s;
+        }
+        
+        .ring-glow {
+            position: absolute;
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(255,215,0,0.4) 0%, transparent 70%);
+            pointer-events: none;
+            animation: glow 1s ease-in-out infinite;
+        }
+        
+        @keyframes glow {
+            0%, 100% { transform: scale(1); opacity: 0.5; }
+            50% { transform: scale(1.2); opacity: 0.8; }
+        }
+        
+        .shake {
+            animation: shake 0.3s ease-out;
+        }
+        
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            75% { transform: translateX(5px); }
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <canvas id="game"></canvas>
+        <div id="ui">
+            <div class="score-display">Score: <span id="score">0</span></div>
+            <div class="combo-display" id="combo">Combo x<span id="combo-num">2</span>!</div>
+        </div>
+        <div id="power-bar">
+            <div id="power-fill"></div>
+        </div>
+        
+        <div id="start-screen">
+            <div class="title">Ring Quest</div>
+            <div class="subtitle">Toss rings, collect points, feel the satisfaction!</div>
+            <button class="btn" id="start-btn">PLAY</button>
+            <div class="instructions">
+                🎯 Drag and release to throw<br>
+                ⭐ Chain catches for combos<br>
+                🏆 Beat your high score!
+            </div>
+        </div>
+        
+        <div id="game-over-screen" style="display: none;">
+            <div class="title">Game Over</div>
+            <div class="final-score" id="final-score">0</div>
+            <div class="high-score">Best: <span id="high-score">0</span></div>
+            <button class="btn" id="restart-btn">PLAY AGAIN</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('game');
+        const ctx = canvas.getContext('2d');
+        
+        // Set canvas size
+        function resize() {
+            const container = document.getElementById('game-container');
+            canvas.width = container.clientWidth;
+            canvas.height = container.clientHeight;
+        }
+        resize();
+        window.addEventListener('resize', resize);
+        
+        // Game state
+        let gameRunning = false;
+        let score = 0;
+        let highScore = localStorage.getItem('ringQuestHighScore') || 0;
+        let combo = 0;
+        let rings = [];
+        let particles = [];
+        let ringTargets = [];
+        
+        // Input
+        let isDragging = false;
+        let dragStart = { x: 0, y: 0 };
+        let dragCurrent = { x: 0, y: 0 };
+        let power = 0;
+        let angle = 0;
+        
+        // Ring class
+        class Ring {
+            constructor(x, y, vx, vy) {
+                this.x = x;
+                this.y = y;
+                this.vx = vx;
+                this.vy = vy;
+                this.radius = 25;
+                this.rotation = 0;
+                this.rotationSpeed = (Math.random() - 0.5) * 0.3;
+                this.grounded = false;
+                this.groundY = canvas.height - 100;
+                this.settled = false;
+                this.scale = 1;
+            }
+            
+            update() {
+                if (!this.settled) {
+                    this.x += this.vx;
+                    this.y += this.vy;
+                    this.vy += 0.5; // gravity
+                    this.rotation += this.rotationSpeed;
+                    
+                    // Bounce on ground
+                    if (this.y > this.groundY && !this.grounded) {
+                        this.y = this.groundY;
+                        this.vy *= -0.6;
+                        this.vx *= 0.8;
+                        
+                        // Create bounce particles
+                        for (let i = 0; i < 5; i++) {
+                            particles.push(new Particle(this.x, this.groundY, '#ffd700'));
+                        }
+                        
+                        if (Math.abs(this.vy) < 2) {
+                            this.grounded = true;
+                            this.vy = 0;
+                        }
+                    }
+                    
+                    // Settle check
+                    if (this.grounded && Math.abs(this.vx) < 0.5) {
+                        this.settled = true;
+                        this.vx = 0;
+                        checkRingCollected(this);
+                    }
+                    
+                    // Out of bounds
+                    if (this.x < -50 || this.x > canvas.width + 50) {
+                        resetCombo();
+                    }
+                }
+            }
+            
+            draw() {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.rotate(this.rotation);
+                ctx.scale(this.scale, this.scale);
+                
+                // Ring shadow
+                ctx.beginPath();
+                ctx.arc(3, 3, this.radius, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(0,0,0,0.3)';
+                ctx.fill();
+                
+                // Ring glow
+                const gradient = ctx.createRadialGradient(0, 0, this.radius * 0.3, 0, 0, this.radius);
+                gradient.addColorStop(0, 'transparent');
+                gradient.addColorStop(0.7, 'rgba(255,215,0,0.3)');
+                gradient.addColorStop(1, 'transparent');
+                ctx.beginPath();
+                ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+                ctx.fillStyle = gradient;
+                ctx.fill();
+                
+                // Ring body
+                ctx.beginPath();
+                ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+                ctx.strokeStyle = '#ffd700';
+                ctx.lineWidth = 8;
+                ctx.stroke();
+                
+                // Ring shine
+                ctx.beginPath();
+                ctx.arc(-5, -5, this.radius * 0.4, 0, Math.PI * 2);
+                ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+                ctx.lineWidth = 3;
+                ctx.stroke();
+                
+                ctx.restore();
+            }
+        }
+        
+        // Target ring (the one to catch)
+        class TargetRing {
+            constructor() {
+                this.reset();
+            }
+            
+            reset() {
+                this.x = Math.random() * (canvas.width - 100) + 50;
+                this.y = Math.random() * (canvas.height - 250) + 100;
+                this.radius = 35;
+                this.rotation = 0;
+                this.wobble = Math.random() * Math.PI * 2;
+                this.collected = false;
+                this.scale = 0;
+                this.targetScale = 1;
+            }
+            
+            update() {
+                this.rotation += 0.02;
+                this.wobble += 0.05;
+                this.y += Math.sin(this.wobble) * 0.3;
+                
+                // Scale animation
+                this.scale += (this.targetScale - this.scale) * 0.1;
+            }
+            
+            draw() {
+                if (this.collected) return;
+                
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.rotate(this.rotation);
+                ctx.scale(this.scale, this.scale);
+                
+                // Glow
+                const gradient = ctx.createRadialGradient(0, 0, this.radius * 0.5, 0, 0, this.radius * 1.5);
+                gradient.addColorStop(0, 'rgba(78, 205, 196, 0.6)');
+                gradient.addColorStop(1, 'transparent');
+                ctx.beginPath();
+                ctx.arc(0, 0, this.radius * 1.5, 0, Math.PI * 2);
+                ctx.fillStyle = gradient;
+                ctx.fill();
+                
+                // Target ring
+                ctx.beginPath();
+                ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+                ctx.strokeStyle = '#4ecdc4';
+                ctx.lineWidth = 6;
+                ctx.stroke();
+                
+                // Inner ring
+                ctx.beginPath();
+                ctx.arc(0, 0, this.radius * 0.5, 0, Math.PI * 2);
+                ctx.strokeStyle = '#4ecdc4';
+                ctx.lineWidth = 3;
+                ctx.stroke();
+                
+                ctx.restore();
+            }
+        }
+        
+        // Particle class
+        class Particle {
+            constructor(x, y, color) {
+                this.x = x;
+                this.y = y;
+                this.vx = (Math.random() - 0.5) * 8;
+                this.vy = (Math.random() - 1) * 8;
+                this.life = 1;
+                this.decay = 0.02 + Math.random() * 0.02;
+                this.color = color;
+                this.size = 3 + Math.random() * 4;
+            }
+            
+            update() {
+                this.x += this.vx;
+                this.y += this.vy;
+                this.vy += 0.3;
+                this.life -= this.decay;
+            }
+            
+            draw() {
+                ctx.globalAlpha = this.life;
+                ctx.fillStyle = this.color;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.globalAlpha = 1;
+            }
+        }
+        
+        // Check if ring caught target
+        function checkRingCollected(ring) {
+            const target = ringTargets[0];
+            if (target.collected) return;
+            
+            const dx = ring.x - target.x;
+            const dy = ring.y - target.y;
+            const dist = Math.sqrt(dx * dx + dy * dy);
+            
+            if (dist < ring.radius + target.radius * 0.8) {
+                // Collected!
+                target.collected = true;
+                combo++;
+                
+                // Score with combo
+                const points = 100 * Math.min(combo, 5);
+                score += points;
+                updateUI();
+                
+                // Particles
+                for (let i = 0; i < 20; i++) {
+                    particles.push(new Particle(target.x, target.y, '#4ecdc4'));
+                }
+                for (let i = 0; i < 10; i++) {
+                    particles.push(new Particle(target.x, target.y, '#ffd700'));
+                }
+                
+                // Show combo
+                if (combo > 1) {
+                    showCombo(combo);
+                }
+                
+                // New target after delay
+                setTimeout(() => {
+                    if (gameRunning) {
+                        ringTargets[0].reset();
+                    }
+                }, 500);
+            } else {
+                // Miss - reset combo if ring settled far from target
+                if (ring.settled) {
+                    resetCombo();
+                }
+            }
+        }
+        
+        function resetCombo() {
+            combo = 0;
+            document.getElementById('combo').classList.remove('active');
+        }
+        
+        function showCombo(num) {
+            const comboEl = document.getElementById('combo');
+            document.getElementById('combo-num').textContent = num;
+            comboEl.classList.add('active');
+            setTimeout(() => comboEl.classList.remove('active'), 1000);
+        }
+        
+        function updateUI() {
+            document.getElementById('score').textContent = score;
+        }
+        
+        // Input handlers
+        canvas.addEventListener('mousedown', startDrag);
+        canvas.addEventListener('mousemove', updateDrag);
+        canvas.addEventListener('mouseup', endDrag);
+        canvas.addEventListener('touchstart', startDrag);
+        canvas.addEventListener('touchmove', updateDrag);
+        canvas.addEventListener('touchend', endDrag);
+        
+        function startDrag(e) {
+            if (!gameRunning) return;
+            e.preventDefault();
+            const pos = getPos(e);
+            isDragging = true;
+            dragStart = pos;
+            dragCurrent = pos;
+            document.getElementById('power-bar').classList.add('visible');
+        }
+        
+        function updateDrag(e) {
+            if (!isDragging) return;
+            e.preventDefault();
+            dragCurrent = getPos(e);
+            
+            const dx = dragCurrent.x - dragStart.x;
+            const dy = dragCurrent.y - dragStart.y;
+            power = Math.min(Math.sqrt(dx * dx + dy * dy), 150) / 150;
+            angle = Math.atan2(dy, dx);
+            
+            document.getElementById('power-fill').style.width = (power * 100) + '%';
+        }
+        
+        function endDrag(e) {
+            if (!isDragging) return;
+            isDragging = false;
+            document.getElementById('power-bar').classList.remove('visible');
+            
+            if (power > 0.1) {
+                const throwX = canvas.width / 2;
+                const throwY = canvas.height - 80;
+                const speed = power * 20 + 5;
+                
+                const ring = new Ring(
+                    throwX,
+                    throwY,
+                    Math.cos(angle) * speed,
+                    Math.sin(angle) * speed
+                );
+                rings.push(ring);
+            }
+            
+            power = 0;
+            document.getElementById('power-fill').style.width = '0%';
+        }
+        
+        function getPos(e) {
+            const rect = canvas.getBoundingClientRect();
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            return {
+                x: clientX - rect.left,
+                y: clientY - rect.top
+            };
+        }
+        
+        // Game loop
+        function gameLoop() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Draw ground
+            const groundGradient = ctx.createLinearGradient(0, canvas.height - 100, 0, canvas.height);
+            groundGradient.addColorStop(0, '#2d4a3e');
+            groundGradient.addColorStop(1, '#1a2f28');
+            ctx.fillStyle = groundGradient;
+            ctx.fillRect(0, canvas.height - 100, canvas.width, 100);
+            
+            // Ground line
+            ctx.strokeStyle = '#4ecdc4';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(0, canvas.height - 100);
+            ctx.lineTo(canvas.width, canvas.height - 100);
+            ctx.stroke();
+            
+            // Draw throw platform
+            ctx.fillStyle = '#3d5a4e';
+            ctx.beginPath();
+            ctx.arc(canvas.width / 2, canvas.height - 60, 40, Math.PI, 0);
+            ctx.fill();
+            
+            // Update and draw targets
+            ringTargets.forEach(t => {
+                t.update();
+                t.draw();
+            });
+            
+            // Update and draw rings
+            rings.forEach(ring => {
+                ring.update();
+                ring.draw();
+            });
+            
+            // Remove old rings
+            rings = rings.filter(r => r.x > -100 && r.x < canvas.width + 100);
+            
+            // Update and draw particles
+            particles.forEach(p => {
+                p.update();
+                p.draw();
+            });
+            particles = particles.filter(p => p.life > 0);
+            
+            // Draw aim line when dragging
+            if (isDragging && power > 0) {
+                const throwX = canvas.width / 2;
+                const throwY = canvas.height - 80;
+                
+                ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+                ctx.lineWidth = 2;
+                ctx.setLineDash([5, 5]);
+                ctx.beginPath();
+                ctx.moveTo(throwX, throwY);
+                ctx.lineTo(throwX + Math.cos(angle) * power * 150, throwY + Math.sin(angle) * power * 150);
+                ctx.stroke();
+                ctx.setLineDash([]);
+            }
+            
+            if (gameRunning) {
+                requestAnimationFrame(gameLoop);
+            }
+        }
+        
+        // Start game
+        function startGame() {
+            score = 0;
+            combo = 0;
+            rings = [];
+            particles = [];
+            ringTargets = [new TargetRing()];
+            gameRunning = true;
+            updateUI();
+            document.getElementById('start-screen').style.display = 'none';
+            document.getElementById('game-over-screen').style.display = 'none';
+            gameLoop();
+        }
+        
+        function endGame() {
+            gameRunning = false;
+            if (score > highScore) {
+                highScore = score;
+                localStorage.setItem('ringQuestHighScore', highScore);
+            }
+            document.getElementById('final-score').textContent = score;
+            document.getElementById('high-score').textContent = highScore;
+            document.getElementById('game-over-screen').style.display = 'flex';
+        }
+        
+        // Button handlers
+        document.getElementById('start-btn').addEventListener('click', startGame);
+        document.getElementById('restart-btn').addEventListener('click', startGame);
+        
+        // Set high score display
+        document.getElementById('high-score').textContent = highScore;
+    </script>
+</body>
+</html>
